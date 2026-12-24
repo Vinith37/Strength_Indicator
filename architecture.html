@@ -48,8 +48,8 @@
     </div>
     <div class="meta">
       <span class="badge">Branch: <strong>main</strong></span>
-      <span class="badge">Commit: <strong>5bf95450</strong></span>
-      <span class="badge">Updated: <strong>2026-12-25 00:36 IST</strong></span>
+      <span class="badge">Commit: <strong>2a43f5f2</strong></span>
+      <span class="badge">Updated: <strong>2026-12-25 00:39 IST</strong></span>
       <span class="badge">Routes: <strong>5 UI</strong> · <strong>28 API</strong></span>
     </div>
   </header>
@@ -106,19 +106,23 @@ flowchart LR
   end
 
   User --> FE
-  FE --> R_screener
-  FE --> R_fno
-  FE --> R_strategies
+  FE_0 --> R_screener
+  FE_1 --> R_fno
+  FE_1 --> R_strategies
+  FE_4 --> R_rrg
   FE --> R_market
-  FE --> R_equity
-  FE --> R_indicators
+  FE_0 -.-> R_equity
+  FE_0 -.-> R_indicators
   R_screener --> S_strength_screener
+  R_rrg --> S_rrg
   R_fno --> S_nse_service
   R_market --> S_nse_service
   R_equity --> S_nse_service
   R_strategies --> S_black_scholes
   R_strategies --> S_db
   R_indicators --> S_db
+  S_rrg --> S_nse_service
+  S_rrg --> C_cache
   S_nse_service --> C_cache
   S_nse_service --> C_rate_limiter
   S_nse_service --> NSE

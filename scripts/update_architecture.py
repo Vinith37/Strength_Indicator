@@ -164,23 +164,30 @@ def build_mermaid(
     lines.append("  end")
     lines.append("")
 
-    # Connections
+    # Specific Page -> Router Connections
     lines.append("  User --> FE")
-    if "screener" in routers:
-        lines.append("  FE --> R_screener")
-    if "fno" in routers:
-        lines.append("  FE --> R_fno")
-    if "strategies" in routers:
-        lines.append("  FE --> R_strategies")
+    route_ids = {r: f"FE_{i}" for i, r in enumerate(routes)}
+    if "/equity" in route_ids and "screener" in routers:
+        lines.append(f'  {route_ids["/equity"]} --> R_screener')
+    if "/fno" in route_ids:
+        if "fno" in routers:
+            lines.append(f'  {route_ids["/fno"]} --> R_fno')
+        if "strategies" in routers:
+            lines.append(f'  {route_ids["/fno"]} --> R_strategies')
+    if "/sectors" in route_ids and "rrg" in routers:
+        lines.append(f'  {route_ids["/sectors"]} --> R_rrg')
     if "market" in routers:
         lines.append("  FE --> R_market")
-    if "equity" in routers:
-        lines.append("  FE --> R_equity")
-    if "indicators" in routers:
-        lines.append("  FE --> R_indicators")
+    if "equity" in routers and "/equity" in route_ids:
+        lines.append(f'  {route_ids["/equity"]} -.-> R_equity')
+    if "indicators" in routers and "/equity" in route_ids:
+        lines.append(f'  {route_ids["/equity"]} -.-> R_indicators')
 
+    # Router -> Service Connections
     if "screener" in routers and "strength_screener" in services:
         lines.append("  R_screener --> S_strength_screener")
+    if "rrg" in routers and "rrg" in services:
+        lines.append("  R_rrg --> S_rrg")
     if "fno" in routers and "nse_service" in services:
         lines.append("  R_fno --> S_nse_service")
     if "market" in routers and "nse_service" in services:
@@ -194,6 +201,11 @@ def build_mermaid(
     if "indicators" in routers and "db" in services:
         lines.append("  R_indicators --> S_db")
 
+    # Service -> Core / External / DB Connections
+    if "rrg" in services and "nse_service" in services:
+        lines.append("  S_rrg --> S_nse_service")
+    if "rrg" in services and "cache" in core_mods:
+        lines.append("  S_rrg --> C_cache")
     if "nse_service" in services:
         if "cache" in core_mods:
             lines.append("  S_nse_service --> C_cache")
