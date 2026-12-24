@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """
-Auto-generates architecture.html by scanning the actual NSE Pulse repo:
+Auto-generates architecture.html as an interactive Mermaid flowchart
+by scanning the live NSE Pulse repository:
 - Next.js routes & UI components
-- FastAPI API routers & endpoints
-- Backend services & SQLite tables
-- External data sources & git metadata
+- FastAPI routers & endpoints
+- Backend services & core modules
+- External data sources & SQLite tables
 
 Run manually: python3 scripts/update_architecture.py
 Automatically runs on every git commit via .githooks/pre-commit.
@@ -17,7 +18,7 @@ import html
 import re
 import sqlite3
 import subprocess
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -25,7 +26,6 @@ BACKEND_API = ROOT / "backend" / "app" / "api"
 BACKEND_SVC = ROOT / "backend" / "app" / "services"
 BACKEND_CORE = ROOT / "backend" / "app" / "core"
 FRONTEND_APP = ROOT / "frontend" / "src" / "app"
-FRONTEND_COMP = ROOT / "frontend" / "src" / "components"
 DB_PATH = ROOT / "backend" / "data" / "platform.db"
 OUT_FILE = ROOT / "architecture.html"
 
@@ -55,14 +55,6 @@ def scan_frontend_routes() -> list[str]:
     return routes
 
 
-def scan_frontend_components() -> list[str]:
-    comps = []
-    if FRONTEND_COMP.exists():
-        for p in sorted(FRONTEND_COMP.rglob("*.tsx")) + sorted(FRONTEND_COMP.rglob("*.ts")):
-            comps.append(p.relative_to(FRONTEND_COMP).as_posix())
-    return comps
-
-
 def scan_api_endpoints() -> list[tuple[str, str, str]]:
     endpoints: list[tuple[str, str, str]] = []
     if not BACKEND_API.exists():
@@ -79,24 +71,25 @@ def scan_api_endpoints() -> list[tuple[str, str, str]]:
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     for dec in node.decorator_list:
                         dec_src = ast.unparse(dec)
-                        m = re.match(r"router\.(get|post|put|delete|patch)\(['\"]([^'\"]*)['\"]", dec_src)
+                        m = re.match(
+                            r"router\.(get|post|put|delete|patch)\(['\"]([^'\"]*)['\"]",
+                            dec_src,
+                        )
                         if m:
-                            method = m.group(1).upper()
-                            sub = m.group(2)
-                            endpoints.append((py.stem, method, f"{prefix}{sub}"))
+                            endpoints.append((py.stem, m.group(1).upper(), f"{prefix}{m.group(2)}"))
         except SyntaxError:
             continue
     return endpoints
 
 
-def scan_services(directory: Path) -> list[str]:
+def scan_py_modules(directory: Path) -> list[str]:
     if not directory.exists():
         return []
-    return [p.name for p in sorted(directory.glob("*.py")) if p.name != "__init__.py"]
+    return [p.stem for p in sorted(directory.glob("*.py")) if p.name != "__init__.py"]
 
 
-def scan_db_tables() -> list[tuple[str, str]]:
-    tables: list[tuple[str, str]] = []
+def scan_db_tables() -> list[tuple[str, int | None]]:
+    tables: list[tuple[str, int | None]] = []
     if DB_PATH.exists():
         try:
             with sqlite3.connect(str(DB_PATH)) as conn:
@@ -105,213 +98,216 @@ def scan_db_tables() -> list[tuple[str, str]]:
                 ).fetchall():
                     try:
                         cnt = conn.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()[0]
-                        tables.append((tbl, f"{cnt} rows"))
+                        tables.append((tbl, cnt))
                     except Exception:
-                        tables.append((tbl, "table"))
+                        tables.append((tbl, None))
         except Exception:
             pass
     if not tables:
         tables = [
-            ("signal_history", "schema"),
-            ("screener_latest", "schema"),
-            ("saved_strategies", "schema"),
-            ("watchlist", "schema"),
-            ("custom_indicators", "schema"),
+            ("signal_history", None),
+            ("screener_latest", None),
+            ("saved_strategies", None),
+            ("watchlist", None),
+            ("custom_indicators", None),
         ]
     return tables
 
 
-def pill_list(items: list[str], cls: str = "") -> str:
-    return "".join(f'<span class="pill {cls}">{html.escape(i)}</span>' for i in items)
+def build_mermaid(
+    routes: list[str],
+    endpoints: list[tuple[str, str, str]],
+    services: list[str],
+    core_mods: list[str],
+    tables: list[tuple[str, int | None]],
+) -> str:
+    routers = sorted({mod for mod, _, _ in endpoints})
+    lines = [
+        "flowchart LR",
+        '  User(["👤 User Browser"])',
+        "",
+        '  subgraph FE["Next.js Frontend :3000"]',
+    ]
+    for i, r in enumerate(routes):
+        label = r if r != "/" else "/ (redirect)"
+        lines.append(f'    FE_{i}["{label}"]')
+    lines.append("  end")
+    lines.append("")
+
+    lines.append('  subgraph API["FastAPI Backend :8001"]')
+    for r in routers:
+        cnt = sum(1 for mod, _, _ in endpoints if mod == r)
+        lines.append(f'    R_{r}["/api/{r} ({cnt} routes)"]')
+    lines.append("  end")
+    lines.append("")
+
+    lines.append('  subgraph SVC["Backend Services & Core"]')
+    for s in services:
+        lines.append(f'    S_{s}["{s}.py"]')
+    for c in core_mods:
+        lines.append(f'    C_{c}["core/{c}.py"]')
+    lines.append("  end")
+    lines.append("")
+
+    lines.append('  subgraph EXT["External Live Data Feeds"]')
+    lines.append('    NSE["NseKit / NSE India"]')
+    lines.append('    YF["Yahoo Finance (18mo)"]')
+    lines.append('    R360["Research360 Option Chain"]')
+    lines.append('    MOCK["Mock Fallback"]')
+    lines.append("  end")
+    lines.append("")
+
+    lines.append('  subgraph DB["SQLite (backend/data/platform.db)"]')
+    for t, cnt in tables:
+        info = f" ({cnt} rows)" if cnt is not None else ""
+        lines.append(f'    T_{t}[("{t}{info}")]')
+    lines.append("  end")
+    lines.append("")
+
+    # Connections
+    lines.append("  User --> FE")
+    if "screener" in routers:
+        lines.append("  FE --> R_screener")
+    if "fno" in routers:
+        lines.append("  FE --> R_fno")
+    if "strategies" in routers:
+        lines.append("  FE --> R_strategies")
+    if "market" in routers:
+        lines.append("  FE --> R_market")
+    if "equity" in routers:
+        lines.append("  FE --> R_equity")
+    if "indicators" in routers:
+        lines.append("  FE --> R_indicators")
+
+    if "screener" in routers and "strength_screener" in services:
+        lines.append("  R_screener --> S_strength_screener")
+    if "fno" in routers and "nse_service" in services:
+        lines.append("  R_fno --> S_nse_service")
+    if "market" in routers and "nse_service" in services:
+        lines.append("  R_market --> S_nse_service")
+    if "equity" in routers and "nse_service" in services:
+        lines.append("  R_equity --> S_nse_service")
+    if "strategies" in routers and "black_scholes" in services:
+        lines.append("  R_strategies --> S_black_scholes")
+    if "strategies" in routers and "db" in services:
+        lines.append("  R_strategies --> S_db")
+    if "indicators" in routers and "db" in services:
+        lines.append("  R_indicators --> S_db")
+
+    if "nse_service" in services:
+        if "cache" in core_mods:
+            lines.append("  S_nse_service --> C_cache")
+        if "rate_limiter" in core_mods:
+            lines.append("  S_nse_service --> C_rate_limiter")
+        lines.append("  S_nse_service --> NSE")
+        lines.append("  S_nse_service --> MOCK")
+    if "strength_screener" in services:
+        lines.append("  S_strength_screener --> YF")
+        lines.append("  S_strength_screener --> R360")
+        for t, _ in tables:
+            if t in ("signal_history", "screener_latest"):
+                lines.append(f"  S_strength_screener --> T_{t}")
+    if "db" in services:
+        for t, _ in tables:
+            if t in ("saved_strategies", "watchlist", "custom_indicators"):
+                lines.append(f"  S_db --> T_{t}")
+
+    return "\n".join(lines)
 
 
 def generate_html() -> str:
     branch, commit = git_info()
     now_ist = datetime.now(IST).strftime("%Y-%m-%d %H:%M IST")
     routes = scan_frontend_routes()
-    components = scan_frontend_components()
     endpoints = scan_api_endpoints()
-    services = scan_services(BACKEND_SVC)
-    core_mods = scan_services(BACKEND_CORE)
+    services = scan_py_modules(BACKEND_SVC)
+    core_mods = scan_py_modules(BACKEND_CORE)
     tables = scan_db_tables()
-
-    ep_rows = "".join(
-        f'<tr><td><span class="m m-{m.lower()}">{m}</span></td>'
-        f'<td><code>{html.escape(path)}</code></td>'
-        f'<td class="muted">{html.escape(mod)}.py</td></tr>'
-        for mod, m, path in endpoints
-    )
-    tbl_items = "".join(
-        f'<div class="kv"><code>{html.escape(t)}</code><span class="muted">{html.escape(info)}</span></div>'
-        for t, info in tables
-    )
+    mermaid_src = build_mermaid(routes, endpoints, services, core_mods, tables)
 
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>NSE Pulse — System Architecture</title>
+<title>NSE Pulse — System Architecture Flowchart</title>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
 <style>
   :root {{
-    --bg: #0b0e14; --panel: #111622; --panel-alt: #0f1420;
-    --border: #222b3e; --text: #e6edf7; --muted: #8b98b2;
-    --blue: #3b82f6; --green: #10b981; --amber: #f59e0b; --purple: #a855f7;
+    --bg: #0b0e14; --panel: #111622; --border: #222b3e;
+    --text: #e6edf7; --muted: #8b98b2; --blue: #3b82f6;
   }}
   * {{ box-sizing: border-box; }}
   body {{
-    margin: 0; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    background: var(--bg); color: var(--text); line-height: 1.5; padding: 24px;
+    margin: 0; padding: 20px; background: var(--bg); color: var(--text);
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }}
-  .wrap {{ max-width: 1180px; margin: 0 auto; }}
+  .wrap {{ max-width: 1400px; margin: 0 auto; }}
   header {{
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-    gap: 12px; padding: 16px 20px; border: 1px solid var(--border);
-    border-radius: 14px; background: var(--panel); margin-bottom: 20px;
+    gap: 10px; padding: 14px 18px; border: 1px solid var(--border);
+    border-radius: 12px; background: var(--panel); margin-bottom: 16px;
   }}
-  header h1 {{ margin: 0; font-size: 18px; letter-spacing: -0.01em; }}
+  header h1 {{ margin: 0; font-size: 17px; }}
   header h1 span {{ color: var(--blue); }}
-  .meta {{ font-size: 12px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; }}
+  .meta {{ display: flex; flex-wrap: wrap; gap: 8px; font-size: 11px; color: var(--muted); }}
   .badge {{
-    border: 1px solid var(--border); background: var(--panel-alt);
-    padding: 3px 9px; border-radius: 999px; font-size: 11px; color: #cbd5e1;
+    padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+    background: #0f1420; color: #cbd5e1;
   }}
-  .flow {{
-    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px;
-    margin-bottom: 20px;
+  .canvas {{
+    border: 1px solid var(--border); border-radius: 14px; background: var(--panel);
+    padding: 20px; overflow-x: auto;
   }}
-  @media (max-width: 900px) {{ .flow {{ grid-template-columns: 1fr 1fr; }} }}
-  @media (max-width: 560px) {{ .flow {{ grid-template-columns: 1fr; }} }}
-  .node {{
-    border: 1px solid var(--border); border-radius: 12px; background: var(--panel);
-    padding: 14px 16px; position: relative;
-  }}
-  .node-tag {{
-    font-size: 10px; font-weight: 700; text-transform: uppercase;
-    letter-spacing: 0.06em; margin-bottom: 6px;
-  }}
-  .tag-blue {{ color: #60a5fa; }}
-  .tag-green {{ color: #34d399; }}
-  .tag-amber {{ color: #fbbf24; }}
-  .tag-purple {{ color: #c084fc; }}
-  .node h2 {{ margin: 0 0 8px 0; font-size: 14px; }}
-  .node p {{ margin: 0 0 10px 0; font-size: 12px; color: var(--muted); }}
-  .pills {{ display: flex; flex-wrap: wrap; gap: 6px; }}
-  .pill {{
-    font-size: 11px; padding: 2px 8px; border-radius: 6px;
-    background: var(--panel-alt); border: 1px solid var(--border); color: #dbeafe;
-  }}
-  .pill-g {{ color: #a7f3d0; border-color: rgba(16,185,129,0.3); }}
-  .pill-a {{ color: #fde68a; border-color: rgba(245,158,11,0.3); }}
-  .pill-p {{ color: #e9d5ff; border-color: rgba(168,85,247,0.3); }}
-  .grid2 {{ display: grid; grid-template-columns: 1.45fr 1fr; gap: 14px; }}
-  @media (max-width: 860px) {{ .grid2 {{ grid-template-columns: 1fr; }} }}
-  .card {{
-    border: 1px solid var(--border); border-radius: 12px; background: var(--panel);
-    padding: 16px; overflow-x: auto;
-  }}
-  .card h3 {{ margin: 0 0 12px 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }}
-  table {{ width: 100%; border-collapse: collapse; font-size: 12px; }}
-  th, td {{ padding: 6px 8px; border-bottom: 1px solid #1a2234; text-align: left; }}
-  th {{ font-size: 10px; text-transform: uppercase; color: var(--muted); }}
-  .muted {{ color: var(--muted); }}
-  code {{ font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: #e2e8f0; }}
-  .m {{
-    display: inline-block; min-width: 52px; text-align: center; font-size: 10px; font-weight: 700;
-    padding: 1px 6px; border-radius: 4px;
-  }}
-  .m-get {{ background: rgba(16,185,129,0.16); color: #6ee7b7; }}
-  .m-post {{ background: rgba(59,130,246,0.18); color: #93c5fd; }}
-  .m-put {{ background: rgba(245,158,11,0.16); color: #fcd34d; }}
-  .m-delete {{ background: rgba(239,68,68,0.16); color: #fca5a5; }}
-  .kv {{
-    display: flex; justify-content: space-between; align-items: center;
-    padding: 7px 0; border-bottom: 1px solid #1a2234; font-size: 12px;
-  }}
+  .mermaid {{ display: flex; justify-content: center; min-width: 900px; }}
   footer {{
-    margin-top: 18px; text-align: center; font-size: 11px; color: #64748b;
+    margin-top: 12px; text-align: center; font-size: 11px; color: #64748b;
   }}
+  code {{ font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: #cbd5e1; }}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
     <div>
-      <h1>NSE <span>Pulse</span> — System Architecture</h1>
-      <div class="meta">Auto-generated from live repository structure on every commit</div>
+      <h1>NSE <span>Pulse</span> — System Architecture Flowchart</h1>
+      <div class="meta">Auto-updated on every commit via <code>.githooks/pre-commit</code></div>
     </div>
     <div class="meta">
       <span class="badge">Branch: <strong>{html.escape(branch)}</strong></span>
       <span class="badge">Commit: <strong>{html.escape(commit)}</strong></span>
       <span class="badge">Updated: <strong>{html.escape(now_ist)}</strong></span>
+      <span class="badge">Routes: <strong>{len(routes)} UI</strong> · <strong>{len(endpoints)} API</strong></span>
     </div>
   </header>
 
-  <section class="flow">
-    <div class="node">
-      <div class="node-tag tag-blue">1 · Frontend (Port 3000)</div>
-      <h2>Next.js App Router</h2>
-      <p>Dark financial UI with Strength Screener, F&amp;O Chain &amp; Strategy Builder, and Math &amp; Algo reference.</p>
-      <div class="pills">{pill_list(routes)}</div>
-      <p style="margin-top:10px;margin-bottom:4px;font-size:11px;">Components:</p>
-      <div class="pills">{pill_list(components)}</div>
-    </div>
+  <div class="canvas">
+    <pre class="mermaid">
+{mermaid_src}
+    </pre>
+  </div>
 
-    <div class="node">
-      <div class="node-tag tag-green">2 · Backend Bridge (Port 8001)</div>
-      <h2>FastAPI + Services</h2>
-      <p>Async TTL caching, 0.35s NSE-safe rate limiter, Black-Scholes payoff engine, and openpyxl .xlsx export.</p>
-      <div class="pills">{pill_list(services, "pill-g")}</div>
-      <p style="margin-top:10px;margin-bottom:4px;font-size:11px;">Core:</p>
-      <div class="pills">{pill_list(core_mods, "pill-g")}</div>
-    </div>
-
-    <div class="node">
-      <div class="node-tag tag-amber">3 · Data Sources</div>
-      <h2>Live Market Feeds</h2>
-      <p>Parallel live feeds with automatic fallback &amp; expiry rollover (DTE &le; 4).</p>
-      <div class="pills">
-        <span class="pill pill-a">NseKit / NSE India</span>
-        <span class="pill pill-a">Yahoo Finance (18mo)</span>
-        <span class="pill pill-a">Research360 Option Chain</span>
-        <span class="pill pill-a">Mock Fallback</span>
-      </div>
-    </div>
-
-    <div class="node">
-      <div class="node-tag tag-purple">4 · Persistence</div>
-      <h2>Local SQLite DB</h2>
-      <p>Single-file store at <code>backend/data/platform.db</code> (60-day EOD Signal History retention).</p>
-      <div class="pills">{pill_list([t for t, _ in tables], "pill-p")}</div>
-    </div>
-  </section>
-
-  <section class="grid2">
-    <div class="card">
-      <h3>FastAPI Endpoints ({len(endpoints)} routes)</h3>
-      <table>
-        <thead><tr><th>Method</th><th>Path</th><th>Router</th></tr></thead>
-        <tbody>{ep_rows}</tbody>
-      </table>
-    </div>
-
-    <div class="card">
-      <h3>SQLite Tables (platform.db)</h3>
-      {tbl_items}
-      <h3 style="margin-top:18px;">Auto-Update Flow</h3>
-      <p style="font-size:12px;color:#94a3b8;margin:0;">
-        Whenever you commit changes, <code>.githooks/pre-commit</code> executes
-        <code>scripts/update_architecture.py</code>, regenerates <code>architecture.html</code>,
-        and stages it automatically in the same commit.
-      </p>
-      <p style="font-size:11px;color:#64748b;margin:8px 0 0 0;">
-        Enable on a fresh clone: <code>git config core.hooksPath .githooks</code>
-      </p>
-    </div>
-  </section>
-
-  <footer>NSE Pulse · Generated by <code>scripts/update_architecture.py</code></footer>
+  <footer>
+    Auto-generated by <code>scripts/update_architecture.py</code> · Fresh clone: <code>git config core.hooksPath .githooks</code>
+  </footer>
 </div>
+<script>
+  mermaid.initialize({{
+    startOnLoad: true,
+    theme: "dark",
+    flowchart: {{ curve: "basis", nodeSpacing: 34, rankSpacing: 52 }},
+    themeVariables: {{
+      darkMode: true,
+      background: "#111622",
+      primaryColor: "#162036",
+      primaryBorderColor: "#3b82f6",
+      primaryTextColor: "#e6edf7",
+      lineColor: "#64748b",
+      secondaryColor: "#14261f",
+      tertiaryColor: "#1e1a2e"
+    }}
+  }});
+</script>
 </body>
 </html>
 """
