@@ -48,9 +48,9 @@
     </div>
     <div class="meta">
       <span class="badge">Branch: <strong>main</strong></span>
-      <span class="badge">Commit: <strong>d11b3264</strong></span>
-      <span class="badge">Updated: <strong>2026-12-25 00:11 IST</strong></span>
-      <span class="badge">Routes: <strong>4 UI</strong> · <strong>26 API</strong></span>
+      <span class="badge">Commit: <strong>8507e162</strong></span>
+      <span class="badge">Updated: <strong>2026-12-25 00:30 IST</strong></span>
+      <span class="badge">Routes: <strong>5 UI</strong> · <strong>28 API</strong></span>
     </div>
   </header>
 
@@ -64,6 +64,7 @@ flowchart LR
     FE_1["/fno"]
     FE_2["/math"]
     FE_3["/ (redirect)"]
+    FE_4["/sectors"]
   end
 
   subgraph API["FastAPI Backend :8001"]
@@ -71,6 +72,7 @@ flowchart LR
     R_fno["/api/fno (3 routes)"]
     R_indicators["/api/indicators (4 routes)"]
     R_market["/api/market (3 routes)"]
+    R_rrg["/api/rrg (2 routes)"]
     R_screener["/api/screener (6 routes)"]
     R_strategies["/api/strategies (4 routes)"]
   end
@@ -81,6 +83,7 @@ flowchart LR
     S_indicators["indicators.py"]
     S_mock_data["mock_data.py"]
     S_nse_service["nse_service.py"]
+    S_rrg["rrg.py"]
     S_strength_screener["strength_screener.py"]
     C_cache["core/cache.py"]
     C_config["core/config.py"]

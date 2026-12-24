@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, BarChart3, Layers, RefreshCw, Sigma } from "lucide-react";
+import { Activity, BarChart3, Compass, Layers, RefreshCw, Sigma } from "lucide-react";
 import { api } from "@/lib/api";
 import type { MarketStatus } from "@/lib/types";
 import { useToast } from "./ToastProvider";
@@ -38,6 +38,7 @@ export function TopNav() {
 
   const isEquity = pathname.startsWith("/equity") || pathname === "/";
   const isFno = pathname.startsWith("/fno");
+  const isSectors = pathname.startsWith("/sectors");
   const isMath = pathname.startsWith("/math");
 
   return (
@@ -74,6 +75,17 @@ export function TopNav() {
           >
             <Layers className="h-3.5 w-3.5" />
             F&amp;O Chain &amp; Strategy
+          </Link>
+          <Link
+            href="/sectors"
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition ${
+              isSectors
+                ? "bg-blue-600 text-white shadow"
+                : "text-slate-400 hover:text-slate-100 hover:bg-[#1e263b]"
+            }`}
+          >
+            <Compass className="h-3.5 w-3.5" />
+            Sector Rotation
           </Link>
           <Link
             href="/math"

@@ -156,4 +156,45 @@ export const api = {
 
   getTickerHistoryExportUrl: (ticker: string) =>
     `${API_BASE}/api/screener/history/export.xlsx?ticker=${encodeURIComponent(ticker)}`,
+
+  getSectorRRG: (params: {
+    benchmark?: string;
+    period?: string;
+    m?: number;
+    k?: number;
+    tail_len?: number;
+  } = {}) => {
+    const qs = new URLSearchParams({
+      benchmark: params.benchmark || "NIFTY 50",
+      period: params.period || "1Y",
+      m: String(params.m ?? 14),
+      k: String(params.k ?? 10),
+      tail_len: String(params.tail_len ?? 8),
+    });
+    return request<{
+      benchmark: string;
+      period: string;
+      m: number;
+      k: number;
+      tail_len: number;
+      as_of: string | null;
+      bars: number;
+      cached?: boolean;
+      warning?: string;
+      sectors: {
+        symbol: string;
+        last_close: number;
+        ret_1m_pct: number | null;
+        bars: number;
+        rs_ratio: number;
+        rs_momentum: number;
+        rs_ratio_delta: number;
+        rs_momentum_delta: number;
+        quadrant: "LEADING" | "WEAKENING" | "LAGGING" | "IMPROVING";
+        direction: string;
+        distance: number;
+        tail_points: { rs_ratio: number | null; rs_momentum: number | null; step: number }[];
+      }[];
+    }>(`/api/rrg/sectors?${qs.toString()}`);
+  },
 };
