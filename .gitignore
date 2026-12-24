@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+frontend/node_modules/
+.venv/
+backend/.venv/
+
+# Build outputs
+.next/
+frontend/.next/
+out/
+dist/
+build/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Local env & OS files
+.env
+.env.local
+.env*.local
+.DS_Store
+
+# Local SQLite database (optional: remove line if you want to commit DB snapshots)
+backend/data/*.db
+
+# Cloned upstream reference repo (nested .git)
+NseKit-MCP/
