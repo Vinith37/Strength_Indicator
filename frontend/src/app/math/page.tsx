@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { BarChart3, Layers, Sigma } from "lucide-react";
+import { BarChart3, Compass, Layers, Sigma } from "lucide-react";
 
 function Card({
   title,
@@ -36,7 +36,7 @@ function Formula({ children }: { children: React.ReactNode }) {
 }
 
 export default function MathAlgoPage() {
-  const [tab, setTab] = useState<"screener" | "fno">("screener");
+  const [tab, setTab] = useState<"screener" | "fno" | "rrg">("screener");
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-4 p-4 lg:p-6">
@@ -77,6 +77,17 @@ export default function MathAlgoPage() {
           >
             <Layers className="h-3.5 w-3.5" />
             F&amp;O Chain &amp; Strategy
+          </button>
+          <button
+            onClick={() => setTab("rrg")}
+            className={`flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-medium transition ${
+              tab === "rrg"
+                ? "bg-blue-600 text-white shadow"
+                : "text-slate-400 hover:bg-[#1c2438] hover:text-slate-100"
+            }`}
+          >
+            <Compass className="h-3.5 w-3.5" />
+            Sector Rotation
           </button>
         </div>
       </div>
@@ -195,7 +206,7 @@ Sort key (descending):
   (Sustained_Rank, Momentum_Score, Setup_Streak_Days, RS_Value)`}</Formula>
           </Card>
         </div>
-      ) : (
+      ) : tab === "fno" ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <Card title="1. Black-Scholes-Merton Pricing Model" badge="r = 6.8% India T-Bill">
             <p>
@@ -286,6 +297,73 @@ Resistance (R) = Strike with max Call OI
 1σ Move Band (Payoff Chart):
   σ_move = Spot × (ATM_IV / 100) × √(DTE / 365)
   ±1σ = Spot ± σ_move    |    ±2σ = Spot ± 2·σ_move`}</Formula>
+          </Card>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <Card title="1. Raw Relative Strength &amp; Date Alignment" badge="NseKit Live">
+            <p>
+              Each NSE sectoral index is strictly aligned on <strong>common trading dates</strong>{" "}
+              with the benchmark (<code>NIFTY 50</code>), ordered oldest → newest. Minimum bars
+              required: <code>m + k + m + tail_len</code> (default <code>14+10+14+8 = 46</code>).
+            </p>
+            <Formula>{`RS[t] = asset_close[t] / benchmark_close[t]`}</Formula>
+          </Card>
+
+          <Card title="2. JdK RS-Ratio (Normalized Around 100)" badge="EMA(m=14)">
+            <p>
+              Smooths raw RS with an Exponential Moving Average, then normalizes against its own{" "}
+              <code>m</code>-period Simple Moving Average centered around <code>100</code>.
+            </p>
+            <Formula>{`alpha       = 2 / (m + 1)
+EMA_RS[t]   = alpha * RS[t] + (1 - alpha) * EMA_RS[t-1]
+RS_Ratio[t] = 100 * (EMA_RS[t] / SMA(EMA_RS[t-m+1 .. t], m))
+
+> 100 : Relative uptrend vs NIFTY 50
+< 100 : Relative downtrend vs NIFTY 50`}</Formula>
+          </Card>
+
+          <Card title="3. JdK RS-Momentum (Acceleration)" badge="ROC(k=10)">
+            <p>
+              Measures the rate of change of <code>RS_Ratio</code> over lookback <code>k</code>,
+              smooths via EMA(<code>m</code>), and scales around <code>100</code>.
+            </p>
+            <Formula>{`ROC[t]         = (RS_Ratio[t] - RS_Ratio[t-k]) / RS_Ratio[t-k]
+EMA_ROC[t]     = EMA(ROC, m)[t]
+RS_Momentum[t] = 100 + 100 * EMA_ROC[t]
+
+> 100 : Relative strength accelerating upward
+< 100 : Relative strength decelerating / falling`}</Formula>
+          </Card>
+
+          <Card title="4. Quadrant Classification &amp; Clockwise Rotation" badge="(100, 100) Origin">
+            <Formula>{`LEADING   (Top-Right)    : RS_Ratio >  100  AND  RS_Momentum >  100
+WEAKENING (Bottom-Right) : RS_Ratio >  100  AND  RS_Momentum <= 100
+LAGGING   (Bottom-Left)  : RS_Ratio <= 100  AND  RS_Momentum <= 100
+IMPROVING (Top-Left)     : RS_Ratio <= 100  AND  RS_Momentum >  100
+
+Typical rotation cycle:
+  LAGGING → IMPROVING → LEADING → WEAKENING → LAGGING`}</Formula>
+          </Card>
+
+          <Card title="5. Heading Direction &amp; Vector Distance" badge="Delta Step">
+            <Formula>{`Δ_ratio = RS_Ratio[t]    - RS_Ratio[t-1]
+Δ_mom   = RS_Momentum[t] - RS_Momentum[t-1]
+
+(+, +) → ↗ ACCELERATING     (+, -) → → DECELERATING
+(-, +) → ↗ RECOVERING       (-, -) → ↘ WEAKENING
+
+Distance = √((RS_Ratio - 100)² + (RS_Momentum - 100)²)`}</Formula>
+          </Card>
+
+          <Card title="6. Tail Trajectory &amp; Universe" badge="16 NSE Sectors">
+            <p>
+              Plots the latest <code>tail_len</code> (default <code>8</code>) chronological points{" "}
+              <code>[(RS_Ratio, RS_Momentum, step)]</code> from tail → head across 16 NSE sectoral
+              indices: Bank, IT, Auto, Pharma, FMCG, Metal, Realty, Energy, PSU Bank, Infra, Media,
+              Fin Service, Healthcare, Oil &amp; Gas, Consumer Durables, and Commodities.
+            </p>
+            <Formula>{`Sort Order (desc): (RS_Ratio, RS_Momentum)`}</Formula>
           </Card>
         </div>
       )}
