@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NSE Pulse — System Architecture</title>
+<style>
+  :root {
+    --bg: #0b0e14; --panel: #111622; --panel-alt: #0f1420;
+    --border: #222b3e; --text: #e6edf7; --muted: #8b98b2;
+    --blue: #3b82f6; --green: #10b981; --amber: #f59e0b; --purple: #a855f7;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.5; padding: 24px;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 16px 20px; border: 1px solid var(--border);
+    border-radius: 14px; background: var(--panel); margin-bottom: 20px;
+  }
+  header h1 { margin: 0; font-size: 18px; letter-spacing: -0.01em; }
+  header h1 span { color: var(--blue); }
+  .meta { font-size: 12px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; }
+  .badge {
+    border: 1px solid var(--border); background: var(--panel-alt);
+    padding: 3px 9px; border-radius: 999px; font-size: 11px; color: #cbd5e1;
+  }
+  .flow {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px;
+    margin-bottom: 20px;
+  }
+  @media (max-width: 900px) { .flow { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 560px) { .flow { grid-template-columns: 1fr; } }
+  .node {
+    border: 1px solid var(--border); border-radius: 12px; background: var(--panel);
+    padding: 14px 16px; position: relative;
+  }
+  .node-tag {
+    font-size: 10px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.06em; margin-bottom: 6px;
+  }
+  .tag-blue { color: #60a5fa; }
+  .tag-green { color: #34d399; }
+  .tag-amber { color: #fbbf24; }
+  .tag-purple { color: #c084fc; }
+  .node h2 { margin: 0 0 8px 0; font-size: 14px; }
+  .node p { margin: 0 0 10px 0; font-size: 12px; color: var(--muted); }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pill {
+    font-size: 11px; padding: 2px 8px; border-radius: 6px;
+    background: var(--panel-alt); border: 1px solid var(--border); color: #dbeafe;
+  }
+  .pill-g { color: #a7f3d0; border-color: rgba(16,185,129,0.3); }
+  .pill-a { color: #fde68a; border-color: rgba(245,158,11,0.3); }
+  .pill-p { color: #e9d5ff; border-color: rgba(168,85,247,0.3); }
+  .grid2 { display: grid; grid-template-columns: 1.45fr 1fr; gap: 14px; }
+  @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
+  .card {
+    border: 1px solid var(--border); border-radius: 12px; background: var(--panel);
+    padding: 16px; overflow-x: auto;
+  }
+  .card h3 { margin: 0 0 12px 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid #1a2234; text-align: left; }
+  th { font-size: 10px; text-transform: uppercase; color: var(--muted); }
+  .muted { color: var(--muted); }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: #e2e8f0; }
+  .m {
+    display: inline-block; min-width: 52px; text-align: center; font-size: 10px; font-weight: 700;
+    padding: 1px 6px; border-radius: 4px;
+  }
+  .m-get { background: rgba(16,185,129,0.16); color: #6ee7b7; }
+  .m-post { background: rgba(59,130,246,0.18); color: #93c5fd; }
+  .m-put { background: rgba(245,158,11,0.16); color: #fcd34d; }
+  .m-delete { background: rgba(239,68,68,0.16); color: #fca5a5; }
+  .kv {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 7px 0; border-bottom: 1px solid #1a2234; font-size: 12px;
+  }
+  footer {
+    margin-top: 18px; text-align: center; font-size: 11px; color: #64748b;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>NSE <span>Pulse</span> — System Architecture</h1>
+      <div class="meta">Auto-generated from live repository structure on every commit</div>
+    </div>
+    <div class="meta">
+      <span class="badge">Branch: <strong>main</strong></span>
+      <span class="badge">Commit: <strong>233ed5de</strong></span>
+      <span class="badge">Updated: <strong>2026-12-25 00:08 IST</strong></span>
+    </div>
+  </header>
+
+  <section class="flow">
+    <div class="node">
+      <div class="node-tag tag-blue">1 · Frontend (Port 3000)</div>
+      <h2>Next.js App Router</h2>
+      <p>Dark financial UI with Strength Screener, F&amp;O Chain &amp; Strategy Builder, and Math &amp; Algo reference.</p>
+      <div class="pills"><span class="pill ">/equity</span><span class="pill ">/fno</span><span class="pill ">/math</span><span class="pill ">/</span></div>
+      <p style="margin-top:10px;margin-bottom:4px;font-size:11px;">Components:</p>
+      <div class="pills"><span class="pill ">common/ToastProvider.tsx</span><span class="pill ">common/TopNav.tsx</span><span class="pill ">equity/ChartCanvas.tsx</span><span class="pill ">equity/IndicatorDrawer.tsx</span><span class="pill ">fno/EditPositionModal.tsx</span><span class="pill ">fno/OptionChainTable.tsx</span><span class="pill ">fno/PayoffChart.tsx</span><span class="pill ">equity/stageAnalysis.ts</span></div>
+    </div>
+
+    <div class="node">
+      <div class="node-tag tag-green">2 · Backend Bridge (Port 8001)</div>
+      <h2>FastAPI + Services</h2>
+      <p>Async TTL caching, 0.35s NSE-safe rate limiter, Black-Scholes payoff engine, and openpyxl .xlsx export.</p>
+      <div class="pills"><span class="pill pill-g">black_scholes.py</span><span class="pill pill-g">db.py</span><span class="pill pill-g">indicators.py</span><span class="pill pill-g">mock_data.py</span><span class="pill pill-g">nse_service.py</span><span class="pill pill-g">strength_screener.py</span></div>
+      <p style="margin-top:10px;margin-bottom:4px;font-size:11px;">Core:</p>
+      <div class="pills"><span class="pill pill-g">cache.py</span><span class="pill pill-g">config.py</span><span class="pill pill-g">rate_limiter.py</span></div>
+    </div>
+
+    <div class="node">
+      <div class="node-tag tag-amber">3 · Data Sources</div>
+      <h2>Live Market Feeds</h2>
+      <p>Parallel live feeds with automatic fallback &amp; expiry rollover (DTE &le; 4).</p>
+      <div class="pills">
+        <span class="pill pill-a">NseKit / NSE India</span>
+        <span class="pill pill-a">Yahoo Finance (18mo)</span>
+        <span class="pill pill-a">Research360 Option Chain</span>
+        <span class="pill pill-a">Mock Fallback</span>
+      </div>
+    </div>
+
+    <div class="node">
+      <div class="node-tag tag-purple">4 · Persistence</div>
+      <h2>Local SQLite DB</h2>
+      <p>Single-file store at <code>backend/data/platform.db</code> (60-day EOD Signal History retention).</p>
+      <div class="pills"><span class="pill pill-p">custom_indicators</span><span class="pill pill-p">saved_strategies</span><span class="pill pill-p">screener_latest</span><span class="pill pill-p">signal_history</span><span class="pill pill-p">watchlist</span></div>
+    </div>
+  </section>
+
+  <section class="grid2">
+    <div class="card">
+      <h3>FastAPI Endpoints (26 routes)</h3>
+      <table>
+        <thead><tr><th>Method</th><th>Path</th><th>Router</th></tr></thead>
+        <tbody><tr><td><span class="m m-get">GET</span></td><td><code>/api/equity/search</code></td><td class="muted">equity.py</td></tr><tr><td><span class="m m-get">GET</span></td><td><code>/api/equity/quote/{symbol}</code></td><td class="muted">equity.py</td></tr><tr><td><span class="m m-get">GET</span></td><td><code>/api/equity/history/{symbol}</code></td><td class="muted">equity.py</td></tr><tr><td><span class="m m-get">GET</span></td><td><code>/api/equity/watchlist</code></td><td class="muted">equity.py</td></tr><tr><td><span class="m m-post">POST</span></td><td><code>/api/equity/watchlist</code></td><td class="muted">equity.py</td></tr><tr><td><span class="m m-delete">DELETE</span></td><td><code>/api/equity/watchlist/{symbol}</code></td><td class="muted">equity.py</td></tr><tr><td><span class="m m-get">GET</span></td><td><code>/api/fno/underlyings</code></td><td class="muted">fno.py</td></tr><tr><td><span class="m m-get">GET</span></td><td><code>/api/fno/expiries/{symbol}</code></td><td class="muted">fno.py</td></tr><tr><td><span class="m m-get">GET</span></td><td><code>/api/fno/option-chain/{symbol}</code></td><td class="muted">fno.py</td></tr><tr><td><span class="m m-get">GET</span></td><td><code>/api/indicators</code></td><td class="muted">indicators.py</td></tr><tr><td><span class="m m-post">POST</span></td><td><code>/api/indicators</code></td><td class="muted">indicators.py</td></tr><tr><td><span class="m m-put">PUT</span></td><td><code>/api/indicators/{indicator_id}</code></td><td class="muted">indicators.py</td></tr><tr><td><span class="m m-delete">DELETE</span></td><td><code>/api/indicators/{indicator_id}</code></td><td class="muted">indicators.py</td></tr><tr><td><span class="m m-get">GET</span></td><td><code>/api/market/status</code></td><td class="muted">market.py</td></tr><tr><td><span class="m m-get">GET</span></td><td><code>/api/market/cache-stats</code></td><td class="muted">market.py</td></tr><tr><td><span class="m m-post">POST</span></td><td><code>/api/market/cache-clear</code></td><td class="muted">market.py</td></tr><tr><td><span class="m m-get">GET</span></td><td><code>/api/screener/latest</code></td><td class="muted">screener.py</td></tr><tr><td><span class="m m-post">POST</span></td><td><code>/api/screener/run</code></td><td class="muted">screener.py</td></tr><tr><td><span class="m m-get">GET</span></td><td><code>/api/screener/history</code></td><td class="muted">screener.py</td></tr><tr><td><span class="m m-delete">DELETE</span></td><td><code>/api/screener/history</code></td><td class="muted">screener.py</td></tr><tr><td><span class="m m-get">GET</span></td><td><code>/api/screener/export.xlsx</code></td><td class="muted">screener.py</td></tr><tr><td><span class="m m-get">GET</span></td><td><code>/api/screener/history/export.xlsx</code></td><td class="muted">screener.py</td></tr><tr><td><span class="m m-post">POST</span></td><td><code>/api/payoff</code></td><td class="muted">strategies.py</td></tr><tr><td><span class="m m-get">GET</span></td><td><code>/api/strategies</code></td><td class="muted">strategies.py</td></tr><tr><td><span class="m m-post">POST</span></td><td><code>/api/strategies</code></td><td class="muted">strategies.py</td></tr><tr><td><span class="m m-delete">DELETE</span></td><td><code>/api/strategies/{strategy_id}</code></td><td class="muted">strategies.py</td></tr></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>SQLite Tables (platform.db)</h3>
+      <div class="kv"><code>custom_indicators</code><span class="muted">1 rows</span></div><div class="kv"><code>saved_strategies</code><span class="muted">2 rows</span></div><div class="kv"><code>screener_latest</code><span class="muted">1 rows</span></div><div class="kv"><code>signal_history</code><span class="muted">223 rows</span></div><div class="kv"><code>watchlist</code><span class="muted">10 rows</span></div>
+      <h3 style="margin-top:18px;">Auto-Update Flow</h3>
+      <p style="font-size:12px;color:#94a3b8;margin:0;">
+        Whenever you commit changes, <code>.githooks/pre-commit</code> executes
+        <code>scripts/update_architecture.py</code>, regenerates <code>architecture.html</code>,
+        and stages it automatically in the same commit.
+      </p>
+      <p style="font-size:11px;color:#64748b;margin:8px 0 0 0;">
+        Enable on a fresh clone: <code>git config core.hooksPath .githooks</code>
+      </p>
+    </div>
+  </section>
+
+  <footer>NSE Pulse · Generated by <code>scripts/update_architecture.py</code></footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Auto-regenerate architecture.html on every commit and include it in the commit.
+if [ -f "scripts/update_architecture.py" ]; then
+  python3 scripts/update_architecture.py && git add architecture.html
+fi
