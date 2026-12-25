@@ -110,19 +110,31 @@ export default function StrengthScreenerPage() {
   const [histRows, setHistRows] = useState<Record<string, string | number | null>[]>([]);
   const [histLoading, setHistLoading] = useState(false);
   const [copiedTicker, setCopiedTicker] = useState<string | null>(null);
+  const [copiedHeader, setCopiedHeader] = useState(false);
+
+  const handleCopyHeader = async () => {
+    const tsv = COLUMNS.map((c) => c.label).join("\t");
+    try {
+      await navigator.clipboard.writeText(tsv);
+      setCopiedHeader(true);
+      pushToast("Copied header row (TSV for Excel / Sheets)", "success");
+      setTimeout(() => setCopiedHeader(false), 1800);
+    } catch {
+      pushToast("Clipboard copy failed", "error");
+    }
+  };
 
   const handleCopyRow = async (row: ScreenerRow) => {
-    const headers = COLUMNS.map((c) => c.label);
     const values = COLUMNS.map((c) => {
       const v = row[c.key];
       return v === "" || v == null ? "" : String(v);
     });
-    const tsv = `${headers.join("\t")}\n${values.join("\t")}`;
+    const tsv = values.join("\t");
     try {
       await navigator.clipboard.writeText(tsv);
       const t = String(row.Ticker || "");
       setCopiedTicker(t);
-      pushToast(`Copied ${t.replace(/\.NS$/i, "")} row (ready for Excel / Sheets)`, "success");
+      pushToast(`Copied ${t.replace(/\.NS$/i, "")} row values`, "success");
       setTimeout(() => setCopiedTicker((curr) => (curr === t ? null : curr)), 1800);
     } catch {
       pushToast("Clipboard copy failed", "error");
@@ -384,7 +396,25 @@ export default function StrengthScreenerPage() {
                   </th>
                 ))}
                 <th className="sticky right-0 z-20 bg-[#0f1420] border-l border-[#222b3e] px-2.5 py-2 text-center">
-                  Copy Row
+                  <button
+                    onClick={handleCopyHeader}
+                    className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-medium normal-case transition ${
+                      copiedHeader
+                        ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                        : "border-[#2a354d] bg-[#161c2c] text-slate-300 hover:border-blue-500/40 hover:text-blue-200"
+                    }`}
+                    title="Copy header row only (TSV)"
+                  >
+                    {copiedHeader ? (
+                      <>
+                        <Check className="h-3 w-3" /> Header
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" /> Header
+                      </>
+                    )}
+                  </button>
                 </th>
               </tr>
             </thead>
