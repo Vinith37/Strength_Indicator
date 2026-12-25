@@ -12,6 +12,8 @@ import {
   ExternalLink,
   RefreshCw,
   Download,
+  Copy,
+  Check,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useToast } from "@/components/common/ToastProvider";
@@ -107,6 +109,25 @@ export default function StrengthScreenerPage() {
   const [histTicker, setHistTicker] = useState<string | null>(null);
   const [histRows, setHistRows] = useState<Record<string, string | number | null>[]>([]);
   const [histLoading, setHistLoading] = useState(false);
+  const [copiedTicker, setCopiedTicker] = useState<string | null>(null);
+
+  const handleCopyRow = async (row: ScreenerRow) => {
+    const headers = COLUMNS.map((c) => c.label);
+    const values = COLUMNS.map((c) => {
+      const v = row[c.key];
+      return v === "" || v == null ? "" : String(v);
+    });
+    const tsv = `${headers.join("\t")}\n${values.join("\t")}`;
+    try {
+      await navigator.clipboard.writeText(tsv);
+      const t = String(row.Ticker || "");
+      setCopiedTicker(t);
+      pushToast(`Copied ${t.replace(/\.NS$/i, "")} row (ready for Excel / Sheets)`, "success");
+      setTimeout(() => setCopiedTicker((curr) => (curr === t ? null : curr)), 1800);
+    } catch {
+      pushToast("Clipboard copy failed", "error");
+    }
+  };
 
   useEffect(() => {
     api
@@ -362,6 +383,9 @@ export default function StrengthScreenerPage() {
                     </span>
                   </th>
                 ))}
+                <th className="sticky right-0 z-20 bg-[#0f1420] border-l border-[#222b3e] px-2.5 py-2 text-center">
+                  Copy Row
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1a2234]">
@@ -454,6 +478,27 @@ export default function StrengthScreenerPage() {
                         </td>
                       );
                     })}
+                    <td className="sticky right-0 z-10 border-l border-[#222b3e] bg-[#111622] px-2.5 py-1.5 text-center">
+                      <button
+                        onClick={() => handleCopyRow(row)}
+                        className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-medium transition ${
+                          copiedTicker === String(row.Ticker)
+                            ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                            : "border-[#2a354d] bg-[#161c2c] text-slate-300 hover:border-blue-500/40 hover:text-blue-200"
+                        }`}
+                        title="Copy entire row (TSV for Excel / Google Sheets)"
+                      >
+                        {copiedTicker === String(row.Ticker) ? (
+                          <>
+                            <Check className="h-3 w-3" /> Copied
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3 w-3" /> Copy
+                          </>
+                        )}
+                      </button>
+                    </td>
                   </tr>
                 );
               })}
