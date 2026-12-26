@@ -34,13 +34,49 @@ SECTOR_INDICES: list[str] = [
     "NIFTY ENERGY",
     "NIFTY PSU BANK",
     "NIFTY INFRA",
-    "NIFTY MEDIA",
     "NIFTY FIN SERVICE",
-    "NIFTY HEALTHCARE",
-    "NIFTY OIL & GAS",
-    "NIFTY CONSUMER DURABLES",
-    "NIFTY COMMODITIES",
 ]
+
+# Verified Yahoo Finance tickers for automatic fallback when NSE resets HTTP/2 streams
+YAHOO_INDEX_MAP: dict[str, str] = {
+    "NIFTY 50": "^NSEI",
+    "NIFTY BANK": "^NSEBANK",
+    "NIFTY IT": "^CNXIT",
+    "NIFTY AUTO": "^CNXAUTO",
+    "NIFTY PHARMA": "^CNXPHARMA",
+    "NIFTY FMCG": "^CNXFMCG",
+    "NIFTY METAL": "^CNXMETAL",
+    "NIFTY REALTY": "^CNXREALTY",
+    "NIFTY ENERGY": "^CNXENERGY",
+    "NIFTY PSU BANK": "^CNXPSUBANK",
+    "NIFTY INFRA": "^CNXINFRA",
+    "NIFTY FIN SERVICE": "NIFTY_FIN_SERVICE.NS",
+}
+
+
+def _fetch_yahoo_index_series(index_name: str, period: str = "1Y") -> dict[str, float]:
+    """Fallback daily close series from Yahoo Finance when NSE HTTP/2 resets."""
+    y_sym = YAHOO_INDEX_MAP.get(index_name)
+    if not y_sym:
+        return {}
+    from app.services.strength_screener import _http_get_json, _ist_date_from_unix
+    from urllib.parse import quote
+
+    y_range = {"6M": "6mo", "1Y": "1y", "2Y": "2y"}.get(period.upper(), "1y")
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(y_sym)}?range={y_range}&interval=1d"
+    try:
+        js = _http_get_json(url, {"User-Agent": "Mozilla/5.0"}, timeout=12.0)
+        r = js["chart"]["result"][0]
+        closes = r["indicators"]["quote"][0].get("close") or []
+        ts_list = r.get("timestamp") or []
+        series: dict[str, float] = {}
+        for t, c in zip(ts_list, closes):
+            if t is not None and c is not None and float(c) > 0:
+                series[_ist_date_from_unix(t)] = float(c)
+        return series
+    except Exception as exc:
+        logger.warning("Yahoo fallback index(%s) failed: %s", index_name, exc)
+        return {}
 
 
 def compute_ema(arr: List[float], period: int) -> List[float]:
@@ -194,40 +230,46 @@ def compute_rrg_batch(
     return results
 
 
-async def _fetch_index_series(index_name: str, period: str) -> dict[str, float]:
-    """Fetch {YYYY-MM-DD: close} series for an NSE index using NseKit (cached 10m)."""
+async def _fetch_index_series(index_name: str, period: str, skip_nse: bool = False) -> dict[str, float]:
+    """Fetch {YYYY-MM-DD: close} series for an NSE index via NseKit, with fast Yahoo fallback."""
     cache_key = f"idx_series:{index_name}:{period}"
     cached = await cache.get(cache_key)
     if cached is not None:
         return cached
 
-    client = nse_service._get_client()
-    if client is None:
-        return {}
-
-    try:
-        df = await nse_service._call_live(
-            client.index_historical_data, index=index_name, period=period, timeout=25.0
-        )
-        rows = nse_service._df_to_records(df)
-        series: dict[str, float] = {}
-        for r in rows:
-            raw_dt = r.get("Date") or r.get("DATE") or r.get("HistoricalDate") or r.get("TIMESTAMP")
-            if not raw_dt:
-                continue
+    if not skip_nse:
+        client = nse_service._get_client()
+        if client is not None:
             try:
-                dt_iso = pd.to_datetime(str(raw_dt), dayfirst=True).date().isoformat()
-            except Exception:
-                continue
-            close = _safe_float(r.get("Close") or r.get("CLOSE") or r.get("Close Price"))
-            if close > 0:
-                series[dt_iso] = close
-        if series:
-            await cache.set(cache_key, series, TTL_HISTORY)
-        return series
-    except Exception as exc:
-        logger.warning("index_historical_data(%s, %s) failed: %s", index_name, period, exc)
-        return {}
+                df = await nse_service._call_live(
+                    client.index_historical_data, index=index_name, period=period, timeout=12.0
+                )
+                rows = nse_service._df_to_records(df)
+                series: dict[str, float] = {}
+                for r in rows:
+                    raw_dt = r.get("Date") or r.get("DATE") or r.get("HistoricalDate") or r.get("TIMESTAMP")
+                    if not raw_dt:
+                        continue
+                    try:
+                        dt_iso = pd.to_datetime(str(raw_dt), dayfirst=True).date().isoformat()
+                    except Exception:
+                        continue
+                    close = _safe_float(r.get("Close") or r.get("CLOSE") or r.get("Close Price"))
+                    if close > 0:
+                        series[dt_iso] = close
+                if len(series) >= 40:
+                    await cache.set(cache_key, series, 3600)
+                    return series
+            except Exception as exc:
+                logger.warning("index_historical_data(%s, %s) failed: %s", index_name, period, exc)
+
+    # Automatic fallback to Yahoo Finance (avoids NSE Akamai HTTP/2 stream resets)
+    import asyncio
+    loop = asyncio.get_running_loop()
+    y_series = await loop.run_in_executor(None, _fetch_yahoo_index_series, index_name, period)
+    if len(y_series) >= 40:
+        await cache.set(cache_key, y_series, 3600)
+    return y_series
 
 
 async def get_sector_rrg(
@@ -242,7 +284,7 @@ async def get_sector_rrg(
     if cached is not None:
         return {**cached, "cached": True}
 
-    bench_series = await _fetch_index_series(benchmark, period)
+    bench_series = await _fetch_index_series(benchmark, period, skip_nse=True)
     if not bench_series:
         return {
             "benchmark": benchmark,
@@ -254,16 +296,17 @@ async def get_sector_rrg(
             "bars": 0,
             "sectors": [],
             "source": "error",
-            "warning": f"Could not fetch benchmark {benchmark} from NseKit.",
+            "warning": f"Could not fetch benchmark {benchmark}.",
         }
 
     bench_dates = sorted(bench_series.keys())
     sectors_out: list[dict[str, Any]] = []
 
-    for sector in SECTOR_INDICES:
-        if sector == benchmark:
-            continue
-        sec_series = await _fetch_index_series(sector, period)
+    import asyncio
+    sec_results = await asyncio.gather(
+        *[_fetch_index_series(sec, period, skip_nse=True) for sec in SECTOR_INDICES if sec != benchmark]
+    )
+    for sector, sec_series in zip([s for s in SECTOR_INDICES if s != benchmark], sec_results):
         if not sec_series:
             continue
         # Align strictly on common trading dates (oldest -> newest)
