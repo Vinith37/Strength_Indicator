@@ -206,11 +206,11 @@ function FnoWorkspaceInner() {
           id: `${Date.now()}-fut`,
           action: "BUY",
           option_type: "FUT",
-          strike: chain.spot,
+          strike: chain.futures_price,
           expiry: chain.expiry,
           lots: 1,
           lot_size: chain.lot_size,
-          entry_price: chain.spot,
+          entry_price: chain.futures_price,
           iv: 0,
           active: true,
         },
@@ -604,7 +604,12 @@ function FnoWorkspaceInner() {
               </select>
               <select
                 value={addExpiry || chain?.expiry || ""}
-                onChange={(e) => setAddExpiry(e.target.value)}
+                onChange={(e) => {
+                  const newExp = e.target.value;
+                  setAddExpiry(newExp);
+                  setExpiry(newExp);
+                  loadChain(symbol, newExp, false);
+                }}
                 className="rounded border border-[#222b3e] bg-[#111622] px-1.5 py-1 text-slate-200 outline-none focus:border-blue-500 tabular-nums"
                 title="Position Expiry"
               >

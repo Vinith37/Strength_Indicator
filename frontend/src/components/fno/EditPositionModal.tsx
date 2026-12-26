@@ -73,7 +73,23 @@ export function EditPositionModal({
           <div>
             <select
               value={expiry}
-              onChange={(e) => setExpiry(e.target.value)}
+              onChange={(e) => {
+                const nextExp = e.target.value;
+                setExpiry(nextExp);
+                // Refresh live LTP & IV when changing expiry on an option leg
+                if (!isFut && chain?.symbol) {
+                  import("@/lib/api").then(({ api }) =>
+                    api.getOptionChain(chain.symbol, nextExp, 20).then((newChain) => {
+                      const row = newChain.rows.find((r) => r.strike === leg.strike);
+                      if (row) {
+                        const side = leg.option_type === "CE" ? row.call : row.put;
+                        setEntryPrice(String(side.ltp));
+                        setExitPrice(String(side.ltp));
+                      }
+                    }).catch(() => {})
+                  );
+                }
+              }}
               className="w-full border-b border-[#2a354d] bg-transparent pb-1.5 text-sm font-medium text-slate-100 outline-none focus:border-blue-500"
             >
               {(chain?.expiries || [expiry]).map((ex) => (
